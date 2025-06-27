@@ -59,69 +59,27 @@ RUN apt-get update && apt-get install -y \
             libmysqlclient-dev \
          && apt-get clean
 
-#
-#--------------------------------------------------------------------------
-# Application Dependencies
-#--------------------------------------------------------------------------
-#
-
-ARG ORACLE_VERSION=21.14.0.0
-ARG ORACLE_URL_VERSION=2114000
-ARG ORACLE_PATH=/usr/lib/oracle
-ARG ORACLE_INSTACLIENT_DIR=instantclient_21_14
-
-# Download oracle packages and install OCI8
-RUN mkdir -p ${ORACLE_PATH} \
-    && wget -O instantclient-basic-linux.x64-${ORACLE_VERSION}.0dbru.zip https://download.oracle.com/otn_software/linux/instantclient/${ORACLE_URL_VERSION}/instantclient-basic-linux.x64-${ORACLE_VERSION}.0dbru.zip \
-    && unzip -o instantclient-basic-linux.x64-${ORACLE_VERSION}.0dbru.zip -d ${ORACLE_PATH}/ \
-    && rm instantclient-basic-linux.x64-${ORACLE_VERSION}.0dbru.zip \
-    && wget -O instantclient-sdk-linux.x64-${ORACLE_VERSION}.0dbru.zip https://download.oracle.com/otn_software/linux/instantclient/${ORACLE_URL_VERSION}/instantclient-sdk-linux.x64-${ORACLE_VERSION}.0dbru.zip \
-    && unzip -o instantclient-sdk-linux.x64-${ORACLE_VERSION}.0dbru.zip -d ${ORACLE_PATH}/ \
-    && rm instantclient-sdk-linux.x64-${ORACLE_VERSION}.0dbru.zip \
-    && wget -O instantclient-sqlplus-linux.x64-${ORACLE_VERSION}.0dbru.zip https://download.oracle.com/otn_software/linux/instantclient/${ORACLE_URL_VERSION}/instantclient-sqlplus-linux.x64-${ORACLE_VERSION}.0dbru.zip \
-    && unzip -o instantclient-sqlplus-linux.x64-${ORACLE_VERSION}.0dbru.zip -d ${ORACLE_PATH}/ \
-    && rm instantclient-sqlplus-linux.x64-${ORACLE_VERSION}.0dbru.zip \
-    && echo ${ORACLE_PATH}/${ORACLE_INSTACLIENT_DIR} > /etc/ld.so.conf.d/oracle-instantclient.conf \
-    && ldconfig
-
-# Setting the LD_LIBRARY_PATH environment variable so the systems dynamic linker can find the newly installed libraries.
-ENV LD_LIBRARY_PATH ${ORACLE_PATH}/${ORACLE_INSTACLIENT_DIR}
-# Updating PATH environment program so that utility binaries installed by the various libraries will be found.
-ENV PATH="${PATH}:${ORACLE_PATH}/${ORACLE_INSTACLIENT_DIR}"
-
-# Install our compiled oci8 extensions
-RUN docker-php-ext-configure oci8 --with-oci8=instantclient,${ORACLE_PATH}/${ORACLE_INSTACLIENT_DIR} \
-    && docker-php-ext-install -j$(nproc) oci8 \
-    && docker-php-source delete
-
-# Build the redis extension to use Redis for session storage.
-RUN docker-php-source extract \
-    && pecl bundle -d /usr/src/php/ext redis \
-    && docker-php-ext-install redis \
-    && docker-php-ext-enable redis \
-    && docker-php-source delete
-
 # Copy the production php.ini into place.
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
 # Configure TLS CA signing certificates for LDAP TLS libraries.
 ARG LDAPTLS_CACERT
-ENV LDAPTLS_CACERT ${LDAPTLS_CACERT:-/etc/ssl/certs/ca-certificates.crt}
+ENV LDAPTLS_CACERT=${LDAPTLS_CACERT:-/etc/ssl/certs/ca-certificates.crt}
 LABEL ldaptls_cacert=${LDAPTLS_CACERT}
 
 # Signal the PHP code to configure itself for container deployment.
-ENV COMANAGE_REGISTRY_CONTAINER 1
+ENV COMANAGE_REGISTRY_CONTAINER=1
 
 ARG COMANAGE_REGISTRY_VERSION
-ENV COMANAGE_REGISTRY_VERSION ${COMANAGE_REGISTRY_VERSION:-develop}
+ENV COMANAGE_REGISTRY_VERSION=${COMANAGE_REGISTRY_VERSION:-develop}
 LABEL comanage_registry_version=${COMANAGE_REGISTRY_VERSION}
 
 ARG COMANAGE_REGISTRY_DIR
-ENV COMANAGE_REGISTRY_DIR ${COMANAGE_REGISTRY_DIR:-/srv/comanage-registry}
+ENV COMANAGE_REGISTRY_DIR=${COMANAGE_REGISTRY_DIR:-/srv/comanage-registry}
 LABEL comanage_registry_dir=${COMANAGE_REGISTRY_DIR}
 
 ARG COMANAGE_REGISTRY_WEBROOT
-ENV COMANAGE_REGISTRY_WEBROOT ${COMANAGE_REGISTRY_WEBROOT:-registry}
+ENV COMANAGE_REGISTRY_WEBROOT=${COMANAGE_REGISTRY_WEBROOT:-registry}
 LABEL comanage_registry_webroot=${COMANAGE_REGISTRY_WEBROOT}
 
 WORKDIR $COMANAGE_REGISTRY_DIR
@@ -152,7 +110,6 @@ RUN a2enmod headers \
       && ln -s /etc/ssl/private/ssl-cert-snakeoil.key privkey.pem
 
 COPY container/registry/base/comanage_utils.sh /usr/local/lib/
-COPY container/registry/base/comanage_shibboleth_sp_utils.sh /usr/local/lib/
 COPY container/registry/base/docker-comanage-entrypoint /usr/local/bin/
 
 EXPOSE 80 443
@@ -167,9 +124,9 @@ ARG COMANAGE_REGISTRY_ENABLE_POOLING
 
 # Set simple defaults for first administrator bootstrapped into the
 # platform to make simple evaluation of the platform easier.
-ENV COMANAGE_REGISTRY_ADMIN_GIVEN_NAME ${COMANAGE_REGISTRY_ADMIN_GIVEN_NAME:-Registry}
-ENV COMANAGE_REGISTRY_ADMIN_FAMILY_NAME ${COMANAGE_REGISTRY_ADMIN_FAMILY_NAME:-Admin}
-ENV COMANAGE_REGISTRY_ADMIN_USERNAME ${COMANAGE_REGISTRY_ADMIN_USERNAME:-registry.admin}
+ENV COMANAGE_REGISTRY_ADMIN_GIVEN_NAME=${COMANAGE_REGISTRY_ADMIN_GIVEN_NAME:-Registry}
+ENV COMANAGE_REGISTRY_ADMIN_FAMILY_NAME=${COMANAGE_REGISTRY_ADMIN_FAMILY_NAME:-Admin}
+ENV COMANAGE_REGISTRY_ADMIN_USERNAME=${COMANAGE_REGISTRY_ADMIN_USERNAME:-registry.admin}
 
 # Force debuge mode to false.
 ENV DEBUG=false

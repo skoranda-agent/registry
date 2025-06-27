@@ -82,128 +82,6 @@ function build_base() {
 }
 
 ###########################################################################
-# Build the Registry basic auth image.
-# Globals:
-#   None
-# Arguments:
-#   Full image name prefix, a string.
-#   Tag label, a string.
-#   Tag suffix, a string.
-#   Docker build flags, other flags for docker build.
-# Outputs:
-#   None
-###########################################################################
-function build_basic_auth() {
-    local docker_build_command
-    local docker_build_flags
-    local label
-    local prefix
-    local suffix
-
-    prefix="$1"
-    label="$2"
-    suffix="$3"
-
-    if [[ -z "${label}" ]]; then
-        err "ERROR:build_basic_auth: label cannot be empty"
-        return 1
-    fi
-
-    if [[ -z "${suffix}" ]]; then
-        err "ERROR:build_basic_auth: suffix cannot be empty"
-        return 1
-    fi
-
-    declare -a docker_build_flags=("${@:4}")
-
-    tag="comanage-registry:${label}-basic-auth-${suffix}"
-
-    docker_build_command=(docker build)
-
-    if ((${#docker_build_flags[@]})); then
-        for flag in "${docker_build_flags[@]}"; do
-            docker_build_command+=("${flag}")
-        done
-    fi
-
-    docker_build_command+=(--tag "${tag}")
-    docker_build_command+=(--build-arg COMANAGE_REGISTRY_VERSION="${label}")
-    docker_build_command+=(--build-arg COMANAGE_REGISTRY_BASE_IMAGE_VERSION="${suffix}")
-    docker_build_command+=(--file container/registry/basic-auth/Dockerfile)
-    docker_build_command+=(.)
-
-    "${docker_build_command[@]}"
-
-    if (( $? != 0 )); then
-        exit 1
-    fi
-
-    if [[ -n "${prefix}" ]]; then
-        target="${prefix}${tag}"
-        docker tag "${tag}" "${target}"
-    fi
-}
-
-###########################################################################
-# Build the Registry cron image.
-# Globals:
-#   None
-# Arguments:
-#   Full image name prefix, a string.
-#   Tag label, a string.
-#   Tag suffix, a string.
-#   Docker build flags, other flags for docker build.
-# Outputs:
-#   None
-###########################################################################
-function build_crond() {
-    local docker_build_command
-    local docker_build_flags
-    local label
-    local prefix
-    local suffix
-
-    prefix="$1"
-    label="$2"
-    suffix="$3"
-
-    if [[ -z "${label}" ]]; then
-        err "ERROR:build_crond: label cannot be empty"
-        return 1
-    fi
-
-    if [[ -z "${suffix}" ]]; then
-        err "ERROR:build_crond: suffix cannot be empty"
-        return 1
-    fi
-
-    declare -a docker_build_flags=("${@:4}")
-
-    tag="comanage-registry-cron:${label}-${suffix}"
-
-    docker_build_command=(docker build)
-
-    if ((${#docker_build_flags[@]})); then
-        for flag in "${docker_build_flags[@]}"; do
-            docker_build_command+=("${flag}")
-        done
-    fi
-
-    docker_build_command+=(--tag "${tag}")
-    docker_build_command+=(--build-arg COMANAGE_REGISTRY_VERSION="${label}")
-    docker_build_command+=(--build-arg COMANAGE_REGISTRY_BASE_IMAGE_VERSION="${suffix}")
-    docker_build_command+=(--file container/registry/crond/Dockerfile)
-    docker_build_command+=(.)
-
-    "${docker_build_command[@]}"
-
-    if [[ -n "${prefix}" ]]; then
-        target="${prefix}${tag}"
-        docker tag "${tag}" "${target}"
-    fi
-}
-
-###########################################################################
 # Build the Registry mod_auth_openidc image.
 # Globals:
 #   None
@@ -267,146 +145,52 @@ function build_mod_auth_openidc() {
 }
 
 ###########################################################################
-# Build the Shibboleth SP base image.
+# Build the Registry mod_auth_openidc image and docker tag it for the
+# CILogon us-east-2 and ap-southeast-2 ECR registries under the
+# comanage/registry-v5 namespace. Does not push.
 # Globals:
 #   None
 # Arguments:
-#   Full image name prefix, a string.
-#   Shibboleth SP version.
-#   Tag suffix, a string.
-#   Docker build flags, other flags for docker build.
-# Outputs:
-#   None
-###########################################################################
-function build_shibboleth_sp_base() {
-    local docker_build_command
-    local docker_build_flags
-    local label
-    local prefix
-    local suffix
-
-    prefix="$1"
-    label="$2"
-    suffix="$3"
-
-    if [[ -z "${label}" ]]; then
-        err "ERROR:build_shibboleth_sp_base: label cannot be empty"
-        return 1
-    fi
-
-    if [[ -z "${suffix}" ]]; then
-        err "ERROR:build_shibboleth_sp_base: suffix cannot be empty"
-        return 1
-    fi
-
-    declare -a docker_build_flags=("${@:4}")
-
-    tag="comanage-registry-shibboleth-sp-base:${label}-${suffix}"
-
-    docker_build_command=(docker build)
-
-    if ((${#docker_build_flags[@]})); then
-        for flag in "${docker_build_flags[@]}"; do
-            docker_build_command+=("${flag}")
-        done
-    fi
-
-    docker_build_command+=(--tag "${tag}")
-    docker_build_command+=(--build-arg SHIBBOLETH_SP_VERSION="${label}")
-    docker_build_command+=(--file container/shibboleth-sp-base/Dockerfile)
-    docker_build_command+=(.)
-
-    "${docker_build_command[@]}"
-
-    if (( $? != 0 )); then
-        exit 1
-    fi
-
-    if [[ -n "${prefix}" ]]; then
-        target="${prefix}${tag}"
-        docker tag "${tag}" "${target}"
-    fi
-}
-
-###########################################################################
-# Build the Shibboleth SP with supervisor image.
-# Globals:
-#   None
-# Arguments:
-#   Full image name prefix, a string.
 #   Tag label, a string.
 #   Tag suffix, a string.
-#   Shibboleth SP version.
-#   Shibboleth SP base image version.
 #   Docker build flags, other flags for docker build.
 # Outputs:
 #   None
 ###########################################################################
-function build_shibboleth_sp_supervisor() {
-    local docker_build_command
-    local docker_build_flags
+function build_cilogon_ecr() {
     local label
-    local prefix
-    local shib_label
-    local shib_suffix
     local suffix
 
-    prefix="$1"
-    label="$2"
-    suffix="$3"
-    shib_label="$4"
-    shib_suffix="$5"
+    label="$1"
+    suffix="$2"
 
     if [[ -z "${label}" ]]; then
-        err "ERROR:build_shibboleth_sp_supervisor: label cannot be empty"
+        err "ERROR:build_cilogon_ecr: label cannot be empty"
         return 1
     fi
 
     if [[ -z "${suffix}" ]]; then
-        err "ERROR:build_shibboleth_sp_supervisor: suffix cannot be empty"
+        err "ERROR:build_cilogon_ecr: suffix cannot be empty"
         return 1
     fi
 
-    if [[ -z "${shib_label}" ]]; then
-        err "ERROR:build_shibboleth_sp_supervisor: shib_label cannot be empty"
-        return 1
-    fi
+    declare -a docker_build_flags=("${@:3}")
 
-    if [[ -z "${shib_suffix}" ]]; then
-        err "ERROR:build_shibboleth_sp_supervisor: shib_suffix cannot be empty"
-        return 1
-    fi
+    local -a ecr_registries=(
+        "495649616520.dkr.ecr.us-east-2.amazonaws.com"
+        "495649616520.dkr.ecr.ap-southeast-2.amazonaws.com"
+    )
 
-    declare -a docker_build_flags=("${@:6}")
+    build_base "" "${label}" "${suffix}" "${docker_build_flags[@]}" || return 1
+    build_mod_auth_openidc "" "${label}" "${suffix}" "${docker_build_flags[@]}" || return 1
 
-    tag="comanage-registry:${label}-shibboleth-sp-supervisor-${suffix}"
+    local source_tag="comanage-registry:${label}-mod_auth_openidc-${suffix}"
+    local target_name="comanage/registry-v5:${label}-mod_auth_openidc-${suffix}"
 
-    docker_build_command=(docker build)
-
-    if ((${#docker_build_flags[@]})); then
-        for flag in "${docker_build_flags[@]}"; do
-            docker_build_command+=("${flag}")
-        done
-    fi
-
-    docker_build_command+=(--tag "${tag}")
-    docker_build_command+=(--build-arg COMANAGE_REGISTRY_VERSION="${label}")
-    docker_build_command+=(--build-arg COMANAGE_REGISTRY_BASE_IMAGE_VERSION="${suffix}")
-    docker_build_command+=(--build-arg COMANAGE_REGISTRY_SHIBBOLETH_SP_VERSION="${shib_label}")
-    docker_build_command+=(--build-arg COMANAGE_REGISTRY_SHIBBOLETH_SP_BASE_IMAGE_VERSION="${shib_suffix}")
-    docker_build_command+=(--file container/registry/shibboleth-sp-supervisor/Dockerfile)
-    docker_build_command+=(.)
-
-    "${docker_build_command[@]}"
-
-    if (( $? != 0 )); then
-        exit 1
-    fi
-
-    if [[ -n "${prefix}" ]]; then
-        target="${prefix}${tag}"
-        docker tag "${tag}" "${target}"
-    fi
+    local ecr
+    for ecr in "${ecr_registries[@]}"; do
+        docker tag "${source_tag}" "${ecr}/${target_name}" || return 1
+    done
 }
 
 ###########################################################################
@@ -440,24 +224,31 @@ NAME
 
 SYNOPSIS
     $0 -s|--suffix=SUFFIX [OPTION]... PRODUCT
+    $0 [OPTION]... --cilogon-ecr
 
 DESCRIPTION
     Build COmanage Registry container images.
 
-    PRODUCT is one of 
+    PRODUCT is one of
         registry AUTHENTICATION
-        crond
-        slapd
 
     where AUTHENTICATION is one of
-        basic-auth
-        shibboleth-sp-supervisor
         mod_auth_openidc
-        all
+
+    Alternatively, --cilogon-ecr may be specified instead of a PRODUCT
+    to build the registry mod_auth_openidc image and docker tag it for
+    the CILogon us-east-2 and ap-southeast-2 ECR registries under the
+    comanage/registry-v5 namespace:
+
+        495649616520.dkr.ecr.us-east-2.amazonaws.com/comanage/registry-v5
+        495649616520.dkr.ecr.ap-southeast-2.amazonaws.com/comanage/registry-v5
+
+    --cilogon-ecr does not push. It is mutually exclusive with --registry,
+    --namespace, and any PRODUCT positional argument.
 
     The full name of the built images has the format
 
-    IMAGE_REGISTRY/REPOSITORY/NAME:TAG
+    REGISTRY/NAMESPACE/NAME:TAG
 
     When PRODUCT is registry NAME has the format
 
@@ -478,8 +269,13 @@ DESCRIPTION
     --build-arg
             pass build argument to docker build
 
-    --image_registry
-            image registry, default is none
+    --cilogon-ecr
+            build the registry mod_auth_openidc image and docker tag
+            it for the CILogon us-east-2 and ap-southeast-2 ECR
+            registries under the comanage/registry-v5 namespace;
+            does not push; mutually exclusive with --registry,
+            --namespace, and PRODUCT; when used, --suffix defaults
+            to 1 if not specified
 
     -l, --label
             label to use in image tag, default is determined
@@ -487,15 +283,15 @@ DESCRIPTION
             GITHUB_TAG for source tree tags or
             GITHUB_BRANCH-COMMIT when building from a branch
 
+    --namespace
+            image namespace, default is none,
+            required if --registry is specified
+
     --no-cache
             passed to docker build if present
 
-    -o,--owner
-            synonym for repository
-
-    --repository
-            image repository, default is none,
-            required if image_registry is specified
+    --registry
+            image registry, default is none
 
     --rm
             passed to docker build if present
@@ -504,37 +300,17 @@ DESCRIPTION
             required image tag suffix
 
 EXAMPLES
-    $0 -s 1 registry all
-        Build all Registry images with tag suffix 1
-
-    $0 --suffix=2022-05-01 registry shibboleth-sp-supervisor
-        Build Registry image with Shibboleth SP authentication
-        and the tag suffix 2022-05-01. The Python Supervisor
-        system is used to start Apache HTTP Server and the
-        Shibboleth SP shibd daemon.
-
-    $0 -s 1 --repository=myorg registry basic-auth
-        Build Registry image with basic authentication,
-        repository myorg, and tag suffix 1. The full name of
-        the image will have the format
-        myorg/comanage-registry:LABEL-basic-auth-1
-
-    $0 -s 1 --image_registry=server.my.org --repository=myorg
-            registry basic-auth
-        Build Registry image with basic authentication,
-        repository myorg, image registry server.my.org, and tag suffix 1.
-        The full name of the image will have the format
-        my.server.org/myorg/comanage-registry:LABEL-basic-auth-1
+    $0 -s 1 registry mod_auth_openidc
+        Build the Registry image with OIDC authentication and tag suffix 1.
 
     $0 --suffix=mytag --no-cache registry mod_auth_openidc
-        Build Registry image with OIDC authentication and tag suffix
-        mytag and pass --no-cache to the docker build command
+        Build the Registry image with OIDC authentication and tag suffix
+        mytag and pass --no-cache to the docker build command.
 
-    $0 -s 20220501 --label mylabel registry shibboleth-sp-supervisor
-        Build Registry image with Shibboleth SP authentication, tag
-        suffix 20220501, and label mylabel. The full name of the image
-        will have the format
-        comanage-registry:mylabel-shibboleth-sp-supervisor-20220501
+    $0 -s 1 --cilogon-ecr
+        Build the registry mod_auth_openidc image with tag suffix 1 and
+        docker tag it for the CILogon us-east-2 and ap-southeast-2 ECR
+        registries under the comanage/registry-v5 namespace.
 EOF
 
     echo "${usage}"
@@ -571,7 +347,7 @@ function label_from_repository() {
 ###########################################################################
 # Parse command line and execute as specified.
 # Globals:
-#   SHIBBOLETH_SP_VERSION, string
+#   None
 # Arguments:
 #   Array of all input parameters
 # Outputs:
@@ -579,13 +355,14 @@ function label_from_repository() {
 ###########################################################################
 function main() {
     local authentication
+    local cilogon_ecr=0
     local docker_build_flags
     local gnu_getopt_out
-    local image_registry
     local label=""
+    local namespace
     local prefix=""
     local product
-    local repository
+    local registry
     local suffix
 
     # Require bash version 4 or higher.
@@ -604,14 +381,14 @@ function main() {
     declare -a docker_build_flags=()
 
     gnu_getopt_out=$(/usr/bin/getopt \
-                     --options hl:os: \
+                     --options hl:s: \
                      --longoptions help \
                      --longoptions build-arg: \
-                     --longoptions image_registry: \
+                     --longoptions cilogon-ecr \
                      --longoptions label: \
+                     --longoptions namespace: \
                      --longoptions no-cache \
-                     --longoptions owner: \
-                     --longoptions repository: \
+                     --longoptions registry: \
                      --longoptions rm \
                      --longoptions suffix: \
                      --name 'build.sh' -- "${@}")
@@ -627,11 +404,11 @@ function main() {
         case "$1" in
             -h | --help ) usage $@; exit ;;
             --build-arg ) docker_build_flags+=(--build-arg "$2") ; shift 2 ;;
-            --image_registry ) image_registry="$2"; shift 2 ;;
+            --cilogon-ecr ) cilogon_ecr=1; shift 1 ;;
             -l | --label ) label="$2"; shift 2 ;;
+            --namespace ) namespace="$2"; shift 2 ;;
             --no-cache ) docker_build_flags+=(--no-cache) ; shift 1 ;;
-            -o | --owner ) repository="$2"; shift 2 ;;
-            --repository ) repository="$2"; shift 2 ;;
+            --registry ) registry="$2"; shift 2 ;;
             --rm ) docker_build_flags+=(--rm) ; shift 1 ;;
             -s | --suffix ) suffix="$2"; shift 2 ;;
             -- ) shift; break ;;
@@ -639,56 +416,62 @@ function main() {
         esac
     done
 
+    if (( cilogon_ecr == 1 )) && [[ -z "${suffix}" ]]; then
+        suffix=1
+    fi
+
     if [[ -z "${suffix}" ]]; then
         err "ERROR: --suffix must be specified"
         exit 1
     fi
 
-    if [[ -z "${repository}" && -n "${image_registry}" ]]; then
-        err "ERROR: --repository must be specified if --image_registry is specified"
+    if (( cilogon_ecr == 1 )); then
+        if [[ -n "${registry}" ]]; then
+            err "ERROR: --registry cannot be combined with --cilogon-ecr"
+            exit 1
+        fi
+        if [[ -n "${namespace}" ]]; then
+            err "ERROR: --namespace cannot be combined with --cilogon-ecr"
+            exit 1
+        fi
+        if [[ -n "$1" ]]; then
+            err "ERROR: PRODUCT positional argument cannot be combined with --cilogon-ecr"
+            exit 1
+        fi
+
+        if [[ -z "${label}" ]]; then
+            label="$(label_from_repository)"
+        fi
+
+        build_cilogon_ecr "${label}" "${suffix}" "${docker_build_flags[@]}"
+        return $?
+    fi
+
+    if [[ -z "${namespace}" && -n "${registry}" ]]; then
+        err "ERROR: --namespace must be specified if --registry is specified"
         exit 1
     fi
-    
+
     if [[ -z "${label}" ]]; then
         label="$(label_from_repository)"
     fi
 
-    if [[ -n "${repository}" ]]; then
-        prefix="${repository}/"
-        if [[ -n "${image_registry}" ]]; then
-            prefix="${image_registry}/${prefix}"
+    if [[ -n "${namespace}" ]]; then
+        prefix="${namespace}/"
+        if [[ -n "${registry}" ]]; then
+            prefix="${registry}/${prefix}"
         fi
     fi
 
     product="$1"
 
     case "${product}" in
-        crond )
-            build_base "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}"
-            build_crond "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}"
-            ;;
         registry )
             authentication="$2"
             case "${authentication}" in
-                all )
-                    build_base "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}" \
-                    && build_basic_auth "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}" \
-                    && build_mod_auth_openidc "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}" \
-                    && build_shibboleth_sp_base "${prefix}" "${SHIBBOLETH_SP_VERSION}" "${suffix}" "${docker_build_flags[@]}" \
-                    && build_shibboleth_sp_supervisor "${prefix}" "${label}" "${suffix}" "${SHIBBOLETH_SP_VERSION}" "${suffix}" "${docker_build_flags[@]}"
-                    ;;
-                basic-auth )
-                    build_base "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}" \
-                    && build_basic_auth "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}"
-                    ;;
                 mod_auth_openidc )
                     build_base "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}" \
                     && build_mod_auth_openidc "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}"
-                    ;;
-                shibboleth-sp-supervisor )
-                    build_base "${prefix}" "${label}" "${suffix}" "${docker_build_flags[@]}" \
-                    && build_shibboleth_sp_base "${prefix}" "${SHIBBOLETH_SP_VERSION}" "${suffix}" "${docker_build_flags[@]}" \
-                    && build_shibboleth_sp_supervisor "${prefix}" "${label}" "${suffix}" "${SHIBBOLETH_SP_VERSION}" "${suffix}" "${docker_build_flags[@]}"
                     ;;
                 *)
                     err "ERROR: Unrecognized authentication"
@@ -697,8 +480,6 @@ function main() {
                     ;;
             esac
             ;;
-        slapd )
-            ;;
         *)
             err "ERROR: unrecogized product"
             echo
@@ -706,8 +487,5 @@ function main() {
             ;;
     esac
 }
-
-# Globals
-SHIBBOLETH_SP_VERSION=3.4.1
 
 main "$@"
